@@ -51,7 +51,7 @@ export type ClubEvent = {
   experienceLevel: EventLevel;
   capacity: number;
   price: string; // free text, e.g. "Free" — empty means not listed
-  publicLocation: string; // e.g. "A home in Traverse Mountain, Lehi"
+  publicLocation: string; // general area only, e.g. "Traverse Mountain, Lehi"; never a street address
   privateLocation: string; // full address: NEVER sent to public pages
   shareLocationOnConfirm: boolean;
   waitlistEnabled: boolean;

@@ -90,7 +90,7 @@ function EventRow({ e }: { e: PublicEvent }) {
             </Link>
           </h2>
           <p className="mt-2 text-navy-soft">
-            {formatTimeRange(e.startsAt, e.endsAt)} · {e.publicLocation || "Location shared with confirmed guests"}
+            {formatTimeRange(e.startsAt, e.endsAt)} · {e.publicLocation ? `${e.publicLocation} (address sent once you register)` : "Address sent once you register"}
             {e.price ? ` · ${e.price}` : ""}
           </p>
           {e.description && <p className="mt-3 line-clamp-3 max-w-2xl text-ink/85">{e.description}</p>}

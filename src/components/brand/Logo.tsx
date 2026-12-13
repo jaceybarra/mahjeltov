@@ -29,7 +29,7 @@ export function Emblem({ className = "", title = "Mahjletov, Traverse Mountain M
         <path id={`${id}-bottom`} d="M 40 200 A 160 160 0 0 0 360 200" />
         <clipPath id={`${id}-clip`}><circle cx="200" cy="200" r="184" /></clipPath>
       </defs>
-      <circle cx="200" cy="200" r="197" fill="#FFFEFA" />
+      <circle cx="200" cy="200" r="197" fill="#FFFFFF" />
       <circle cx="200" cy="200" r="196" fill="none" stroke="url(#mj-gold)" strokeWidth="3.5" />
       <circle cx="200" cy="200" r="189" fill="none" stroke="#214A73" strokeWidth="1.6" />
       <text fill="#214A73" style={{ fontFamily: "var(--font-sans)", fontWeight: 500, letterSpacing: "0.28em" }} fontSize="17">

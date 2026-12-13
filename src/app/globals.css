@@ -9,18 +9,18 @@
   /* Brand palette */
   --color-ink: #052643;          /* Dark ink navy: body copy, deepest accents */
   --color-navy: #214A73;         /* Deep navy: headings, primary buttons */
-  --color-navy-soft: #3B5F84;    /* Secondary text (AA on ivory) */
+  --color-navy-soft: #3B5F84;    /* Secondary text (AA on white) */
   --color-mountain: #628EB3;     /* Mountain blue: illustration, large accents */
   --color-powder: #A6BCD2;       /* Powder blue: washes, soft backgrounds */
-  --color-mist: #E4ECF3;         /* Powder blue at low strength for panels */
+  --color-mist: #EAF1F8;         /* Powder blue at low strength for panels and bands */
   --color-sage: #849881;         /* Sage: botanicals */
-  --color-sage-deep: #5C6E59;    /* Sage for small text (AA on ivory) */
+  --color-sage-deep: #5C6E59;    /* Sage for small text (AA on white) */
   --color-champagne: #D5B37B;    /* Champagne gold: fine lines, borders */
   --color-antique: #A67E43;      /* Antique gold: emphasis lines, hover */
-  --color-ivory: #F8F7F1;        /* Warm ivory: page */
-  --color-cream: #FAF9F5;        /* Soft cream: paper cards */
-  --color-paper: #FFFEFA;        /* Brightest stationery stock */
-  --color-danger: #9B3B3B;       /* Form errors only (muted, AA on cream) */
+  --color-ivory: #FFFFFF;        /* Page: clean white, so the blues lead */
+  --color-cream: #F5F8FC;        /* Barely-blue white: inset panels */
+  --color-paper: #FFFFFF;        /* Cards and stationery */
+  --color-danger: #9B3B3B;       /* Form errors only (muted, AA on white) */
 
   /* Type families (wired to next/font variables in layout.tsx) */
   --font-display: var(--font-cormorant), "Cormorant Garamond", Georgia, serif;
@@ -47,17 +47,6 @@
     line-height: 1.7;
     text-rendering: optimizeLegibility;
     -webkit-font-smoothing: antialiased;
-  }
-  /* Fine paper grain over the whole site, like the board's stationery stock. */
-  body::before {
-    content: "";
-    position: fixed;
-    inset: 0;
-    pointer-events: none;
-    z-index: 60;
-    opacity: 0.32;
-    mix-blend-mode: multiply;
-    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='240' height='240'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 0.45  0 0 0 0 0.42  0 0 0 0 0.36  0 0 0 0.09 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
   }
   h1, h2, h3, h4 {
     font-family: var(--font-display);

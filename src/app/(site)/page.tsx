@@ -93,7 +93,7 @@ export default async function HomePage() {
 
       {/* ======================= UPCOMING SOCIAL ======================= */}
       <section aria-labelledby="next-title" className="relative py-20 sm:py-28">
-        <div aria-hidden="true" className="absolute inset-0 border-y border-champagne/40 bg-mist/60" />
+        <div aria-hidden="true" className="absolute inset-0 border-y border-champagne/40 bg-mist" />
         <div className="relative mx-auto grid max-w-6xl items-center gap-14 px-5 sm:px-8 lg:grid-cols-[1fr_1.15fr] lg:gap-20">
           <div className="reveal text-center lg:text-left">
             <p className="eyebrow text-antique">Mark your calendar</p>
@@ -274,7 +274,7 @@ export default async function HomePage() {
       </section>
 
       {/* ============================ JOIN ============================ */}
-      <section aria-labelledby="join-title" className="relative border-t border-champagne/40 bg-mist/60 py-20 sm:py-28">
+      <section aria-labelledby="join-title" className="relative border-t border-champagne/40 bg-mist py-20 sm:py-28">
         <div className="relative mx-auto max-w-5xl px-4 sm:px-8">
           <div className="bg-paper p-[8px] shadow-[0_30px_60px_-45px_rgb(5_38_67/0.4)] ring-1 ring-champagne sm:p-[10px]">
             <div className="grid border border-champagne/60 md:grid-cols-[0.85fr_1.15fr]">

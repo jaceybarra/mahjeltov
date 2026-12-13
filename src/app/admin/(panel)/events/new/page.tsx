@@ -19,7 +19,7 @@ export default async function NewEvent({ searchParams }: { searchParams: Promise
     initial = {
       title: brand.monthlyEvent, eventType: "monthly-social", experienceLevel: "all", description: "", whatToBring: "",
       date: "", startTime: "18:30", endTime: "21:00", rsvpDeadlineDate: "", rsvpDeadlineTime: "",
-      capacity: "16", price: "", publicLocation: "A home in Traverse Mountain, Lehi", privateLocation: "",
+      capacity: "16", price: "", publicLocation: "Traverse Mountain, Lehi", privateLocation: "",
       shareLocationOnConfirm: "on", waitlistEnabled: "on", imageUrl: "", status: "published",
     };
   }

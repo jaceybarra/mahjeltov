@@ -74,7 +74,10 @@ export function Invitation({ event: e, headingLevel = "h3", showActions = true, 
       <dl className="mx-auto mt-7 grid max-w-md gap-4 text-left sm:grid-cols-2">
         <Detail icon={<CalendarIcon />} label="Date">{formatDate(e.startsAt)}</Detail>
         <Detail icon={<ClockIcon />} label="Time">{formatTimeRange(e.startsAt, e.endsAt)}</Detail>
-        <Detail icon={<PinIcon />} label="Location">{e.publicLocation || "Shared with confirmed guests"}</Detail>
+        <Detail icon={<PinIcon />} label="Location">
+          {e.publicLocation && <span className="block">{e.publicLocation}</span>}
+          <span className={e.publicLocation ? "block text-[0.85rem] italic text-navy-soft" : "block"}>Address sent once you register</span>
+        </Detail>
         <Detail icon={<SeatIcon />} label="Seats">{seatsLine(e)}</Detail>
         <Detail icon={<LevelIcon />} label="Who it's for">{EXPERIENCE_LEVELS[e.experienceLevel]}</Detail>
         {e.price && <Detail icon={<TagIcon />} label="Cost">{e.price}</Detail>}

@@ -38,7 +38,7 @@ export default async function PrintableInvitation({ params }: { params: Promise<
           <dl className="mt-6 w-full space-y-3 sm:mt-auto sm:pt-4 text-left text-[0.88rem] text-ink">
             {[
               { icon: <CalendarIcon className="h-4 w-4 shrink-0 text-navy" />, k: "Date", v: formatDate(e.startsAt) },
-              { icon: <PinIcon className="h-4 w-4 shrink-0 text-navy" />, k: "Location", v: e.publicLocation || "Shared with confirmed guests" },
+              { icon: <PinIcon className="h-4 w-4 shrink-0 text-navy" />, k: "Location", v: e.publicLocation ? `${e.publicLocation} · address with your RSVP` : "Address sent with your RSVP" },
               { icon: <ClockIcon className="h-4 w-4 shrink-0 text-navy" />, k: "Time", v: formatTimeRange(e.startsAt, e.endsAt) },
             ].map((d) => (
               <div key={d.k} className="flex items-end gap-2.5 border-b border-navy/30 pb-1">

@@ -50,10 +50,10 @@ function shell(opts: { preheader: string; script: string; heading: string; body:
   const btn = opts.button
     ? `<tr><td align="center" style="padding:26px 0 6px"><a href="${esc(opts.button.href)}" style="display:inline-block;background:#214A73;color:#FAF9F5;text-decoration:none;font:600 12px/1 Arial,Helvetica,sans-serif;letter-spacing:3px;text-transform:uppercase;padding:16px 28px;border:1px solid #214A73">${esc(opts.button.label)}</a></td></tr>`
     : "";
-  return `<!doctype html><html><body style="margin:0;padding:0;background:#F8F7F1">
+  return `<!doctype html><html><body style="margin:0;padding:0;background:#EAF1F8">
 <div style="display:none;max-height:0;overflow:hidden;opacity:0">${esc(opts.preheader)}</div>
-<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#F8F7F1;padding:28px 12px"><tr><td align="center">
-<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:560px;background:#FFFEFA;border:1px solid #D5B37B">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#EAF1F8;padding:28px 12px"><tr><td align="center">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:560px;background:#FFFFFF;border:1px solid #D5B37B">
 <tr><td style="padding:8px"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border:1px solid #E6D3AE">
 <tr><td align="center" style="padding:34px 28px 8px">
 <div style="font:500 11px/1.6 Arial,Helvetica,sans-serif;letter-spacing:4px;color:#214A73;text-transform:uppercase">Traverse Mountain Mahjong Club</div>

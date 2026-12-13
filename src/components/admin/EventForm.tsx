@@ -88,7 +88,7 @@ export function EventForm({ mode, initial }: { mode: "create" | "edit"; initial:
       </Fieldset>
 
       <Fieldset legend="Location">
-        <TextField name="publicLocation" label="Location shown publicly" defaultValue={v.publicLocation} error={e.publicLocation} hint='Keep it general, e.g. "A home in Traverse Mountain, Lehi". Everyone can see this.' />
+        <TextField name="publicLocation" label="General area (shown publicly)" defaultValue={v.publicLocation} error={e.publicLocation} hint='Just the neighborhood or city, e.g. "Traverse Mountain, Lehi". Never a street address: everyone can see this. The website always adds "Address sent once you register".' />
         <div className="border-l-2 border-antique bg-champagne/10 p-4">
           <TextArea name="privateLocation" label="Private address" rows={2} maxLength={400} defaultValue={v.privateLocation} error={e.privateLocation} hint="Never shown on the website. Shared only with confirmed guests, in their confirmation email and reservation page." />
         </div>

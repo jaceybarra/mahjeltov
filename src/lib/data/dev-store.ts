@@ -35,7 +35,7 @@ function sampleEvents(): ClubEvent[] {
   };
   const base = {
     imageUrl: null, rsvpDeadline: null, waitlistEnabled: true, status: "published" as const, isSample: true,
-    publicLocation: "A home in Traverse Mountain, Lehi", shareLocationOnConfirm: true,
+    publicLocation: "Traverse Mountain, Lehi", shareLocationOnConfirm: true,
     privateLocation: "123 Sample Lane, Lehi, UT (sample address: development mode only)",
     createdAt: now(), updatedAt: now(),
   };

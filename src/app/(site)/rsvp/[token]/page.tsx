@@ -57,9 +57,8 @@ export default async function ReservationPage({ params }: { params: Promise<{ to
             <PinIcon className="mt-0.5 h-5 w-5 text-navy" />
             <div>
               <dt className="sr-only">Location</dt>
-              <dd className="whitespace-pre-line">{showAddress ? e.privateLocation : e.publicLocation || "Shared with confirmed guests"}</dd>
+              <dd className="whitespace-pre-line">{showAddress ? e.privateLocation : `${e.publicLocation ? `${e.publicLocation}. ` : ""}${reg.status === "confirmed" ? "The host will share the address with you directly." : "The address is sent once your seat is confirmed."}`}</dd>
               {showAddress && <p className="mt-1 text-xs text-navy-soft">Shared just with you. Please keep it private, as it&rsquo;s someone&rsquo;s home.</p>}
-              {reg.status === "waitlisted" && <p className="mt-1 text-xs text-navy-soft">The address is shared once you have a seat.</p>}
             </div>
           </div>
         </dl>
