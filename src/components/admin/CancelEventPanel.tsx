@@ -5,11 +5,13 @@ import { cancelEvent } from "@/app/admin/actions";
 import type { FormState } from "@/app/actions";
 import { FormAlert, SubmitButton, TextArea } from "@/components/forms/Fields";
 
-export function CancelEventPanel({ id, guestCount }: { id: string; guestCount: number }) {
+export function CancelEventPanel({ id, guestCount, paidCount = 0 }: { id: string; guestCount: number; paidCount?: number }) {
   const [open, setOpen] = useState(false);
   const [state, action] = useActionState(cancelEvent, { status: "idle", version: 0 } as FormState);
 
   if (state.status === "success") return <div role="status" className="border-l-2 border-sage bg-sage/10 px-4 py-3 text-sage-deep">{state.message}</div>;
+  // Cancelled, but a refund needs attention: show what happened rather than the form again.
+  if (state.status === "error" && state.message?.startsWith("The event is now")) return <FormAlert message={state.message} />;
 
   return (
     <section className="border border-danger/30 bg-paper p-5 sm:p-7">
@@ -27,6 +29,12 @@ export function CancelEventPanel({ id, guestCount }: { id: string; guestCount: n
             <input type="checkbox" name="notify" defaultChecked={guestCount > 0} />
             <span>Email everyone who RSVP&rsquo;d ({guestCount} {guestCount === 1 ? "person" : "people"}) to let them know</span>
           </label>
+          {paidCount > 0 && (
+            <label className="choice">
+              <input type="checkbox" name="refund" defaultChecked />
+              <span>Refund everyone who paid online ({paidCount} {paidCount === 1 ? "payment" : "payments"}), through Stripe</span>
+            </label>
+          )}
           <TextArea name="note" label="Note to include in the email" rows={3} maxLength={1000} placeholder="So sorry, we'll reschedule soon!" />
           <div className="flex flex-wrap gap-3">
             <SubmitButton pendingText="Cancelling…" className="btn btn-primary !border-danger !bg-danger">Yes, cancel the event</SubmitButton>

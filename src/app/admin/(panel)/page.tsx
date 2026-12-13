@@ -36,8 +36,8 @@ export default async function AdminHome() {
         ) : (
           <ul className="divide-y divide-champagne/50">
             {upcoming.map((e) => {
-              const c = counts[e.id] ?? { confirmed: 0, waitlisted: 0 };
-              const state = registrationState(e, c.confirmed);
+              const c = counts[e.id] ?? { confirmed: 0, waitlisted: 0, held: 0 };
+              const state = registrationState(e, c.confirmed + c.held);
               return (
                 <li key={e.id} className="flex flex-wrap items-center justify-between gap-4 py-4">
                   <div>

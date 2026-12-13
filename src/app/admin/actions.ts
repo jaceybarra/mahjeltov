@@ -7,6 +7,11 @@ import { endSession, requireAdmin, verifyAndLogin } from "@/lib/auth";
 import { getStore, slugify, type EventInput } from "@/lib/data/store";
 import { eventCancelledEmail, rsvpEmail, sendEmail } from "@/lib/email";
 import { rateLimited } from "@/lib/security";
+import { isPaymentsConfigured } from "@/lib/config";
+import { eventCancelledRefundLine } from "@/lib/email";
+import { parseDollars } from "@/lib/money";
+import { notifyPromoted as notifyPromotedFor, refundRegistration, releaseHolds } from "@/lib/payments";
+import { expireCheckoutSession } from "@/lib/stripe";
 import { denverToUtcIso } from "@/lib/time";
 import { eventSchema, flattenErrors } from "@/lib/validation";
 import type { Registration, RegistrationStatus } from "@/lib/types";
@@ -47,6 +52,8 @@ function readEventForm(form: FormData) {
     experienceLevel: str(form, "experienceLevel"),
     capacity: str(form, "capacity"),
     price: str(form, "price"),
+    seatPrice: str(form, "seatPrice"),
+    refundOnCancel: form.get("refundOnCancel") === "on",
     publicLocation: str(form, "publicLocation"),
     privateLocation: str(form, "privateLocation"),
     shareLocationOnConfirm: form.get("shareLocationOnConfirm") === "on",
@@ -72,6 +79,8 @@ function toEventInput(d: ReturnType<typeof eventSchema.parse>, slug: string): Ev
     experienceLevel: d.experienceLevel,
     capacity: d.capacity,
     price: d.price,
+    seatPriceCents: parseDollars(d.seatPrice) || null,
+    refundOnCancel: d.refundOnCancel,
     publicLocation: d.publicLocation,
     privateLocation: d.privateLocation,
     shareLocationOnConfirm: d.shareLocationOnConfirm,
@@ -83,8 +92,7 @@ function toEventInput(d: ReturnType<typeof eventSchema.parse>, slug: string): Ev
 async function notifyPromoted(eventId: string, promoted: Registration[]) {
   if (!promoted.length) return;
   const e = await (await getStore()).getEvent(eventId);
-  if (!e) return;
-  for (const p of promoted) await sendEmail({ to: p.email, ...rsvpEmail("promoted", e, p) });
+  if (e) await notifyPromotedFor(e, promoted);
 }
 
 function revalidateEvent(slug?: string) {
@@ -123,7 +131,9 @@ export async function updateEvent(prev: FormState, form: FormData): Promise<Form
   revalidateEvent(e.slug);
   return {
     status: "success", version: prev.version + 1,
-    message: promoted.length ? `Saved. ${promoted.length} guest${promoted.length > 1 ? "s were" : " was"} moved from the waitlist into open seats.` : "Saved.",
+    message: promoted.length
+      ? `Saved. ${promoted.length} guest${promoted.length > 1 ? "s were" : " was"} ${e.seatPriceCents ? "offered an open seat (with a payment link)" : "moved from the waitlist into open seats"}.`
+      : "Saved.",
   };
 }
 
@@ -131,21 +141,35 @@ export async function cancelEvent(prev: FormState, form: FormData): Promise<Form
   await requireAdmin();
   const id = str(form, "id");
   const notify = form.get("notify") === "on";
+  const refundAll = form.get("refund") === "on";
   const note = str(form, "note").trim().slice(0, 1000);
   const store = await getStore();
   const e = await store.updateEvent(id, { status: "cancelled" });
-  let sent = 0, notSent = 0;
-  if (notify) {
-    for (const r of await store.listRegistrations(id)) {
-      if (r.status === "cancelled") continue;
-      const outcome = await sendEmail({ to: r.email, ...eventCancelledEmail(e, r, note) });
+  let sent = 0, notSent = 0, refunded = 0;
+  const refundProblems: string[] = [];
+  for (const r of await store.listRegistrations(id)) {
+    // Close any payment page still open, so no one pays for a cancelled event.
+    if (r.status === "pending_payment") {
+      if (r.stripeSessionId && isPaymentsConfigured) await expireCheckoutSession(r.stripeSessionId);
+      await store.setRegistrationStatus(r.id, "cancelled"); // release the held seat
+    }
+    let refundLine = "";
+    if (refundAll && r.paymentStatus === "paid") {
+      const res = await refundRegistration(r);
+      if (res.ok) { refunded++; refundLine = eventCancelledRefundLine(res.cents); }
+      else refundProblems.push(`${r.firstName} ${r.lastName} (${res.message})`);
+    }
+    if (notify && (r.status === "confirmed" || r.status === "waitlisted" || r.status === "pending_payment")) {
+      const outcome = await sendEmail({ to: r.email, ...eventCancelledEmail(e, r, note, refundLine) });
       if (outcome === "sent") sent++;
       else notSent++;
     }
   }
   revalidateEvent(e.slug);
+  revalidatePath(`/admin/events/${id}`);
   const emailNote = notify ? (notSent ? ` ${sent} email(s) sent; ${notSent} could not be sent (is email set up?).` : ` ${sent} guest(s) were emailed.`) : "";
-  return { status: "success", version: prev.version + 1, message: `The event is now marked as cancelled.${emailNote}` };
+  const refundNote = refundAll ? ` ${refunded} payment(s) refunded.${refundProblems.length ? ` Not refunded: ${refundProblems.join("; ")}. Refund these in your Stripe dashboard.` : ""}` : "";
+  return { status: refundProblems.length ? "error" : "success", version: prev.version + 1, message: `The event is now marked as cancelled.${emailNote}${refundNote}` };
 }
 
 export async function restoreEvent(form: FormData) {
@@ -160,19 +184,43 @@ export async function setRegistration(form: FormData) {
   await requireAdmin();
   const id = str(form, "registrationId");
   const eventId = str(form, "eventId");
-  const status = str(form, "status") as RegistrationStatus;
-  if (!["confirmed", "waitlisted", "cancelled"].includes(status)) return;
+  const status = str(form, "status");
+  if (!["confirmed", "waitlisted", "cancelled", "offer"].includes(status)) return;
   const store = await getStore();
-  const before = (await store.listRegistrations(eventId)).find((r) => r.id === id);
-  if (!before) return;
-  const r = await store.setRegistrationStatus(id, status);
+  const before = await store.getRegistration(id);
+  if (!before || before.eventId !== eventId) return;
   const e = await store.getEvent(eventId);
-  if (e) {
-    if (status === "confirmed" && before.status === "waitlisted") await sendEmail({ to: r.email, ...rsvpEmail("promoted", e, r) });
-    if (status === "cancelled" && before.status === "confirmed") await notifyPromoted(eventId, await store.fillFromWaitlist(eventId));
-    revalidateEvent(e.slug);
+  if (!e) return;
+  if (status === "offer") {
+    // Paid event: hold a seat for this guest and email them a payment link.
+    const r = await store.offerSeat(id);
+    await sendEmail({ to: r.email, ...rsvpEmail("offered", e, r) });
+  } else {
+    if (before.status === "pending_payment" && before.stripeSessionId && isPaymentsConfigured) await expireCheckoutSession(before.stripeSessionId);
+    const r = await store.setRegistrationStatus(id, status as RegistrationStatus);
+    if (status === "confirmed" && before.status !== "confirmed") await sendEmail({ to: r.email, ...rsvpEmail("promoted", e, r) });
+    if (status === "cancelled" && (before.status === "confirmed" || before.status === "pending_payment")) await notifyPromoted(eventId, await store.fillFromWaitlist(eventId));
   }
+  revalidateEvent(e.slug);
   revalidatePath(`/admin/events/${eventId}`);
+}
+
+export async function refundGuest(form: FormData) {
+  await requireAdmin();
+  const id = str(form, "registrationId");
+  const eventId = str(form, "eventId");
+  const store = await getStore();
+  const r = await store.getRegistration(id);
+  if (!r || r.eventId !== eventId) return;
+  const res = await refundRegistration(r);
+  revalidatePath(`/admin/events/${eventId}`);
+  redirect(`/admin/events/${eventId}?refund=${res.ok ? "ok" : "failed"}`);
+}
+
+/** Organizer page load: let lapsed seat holds go to the waitlist. */
+export async function sweepHolds(eventId: string) {
+  await requireAdmin();
+  return releaseHolds(eventId);
 }
 
 /* -------------------------------- Members --------------------------------- */

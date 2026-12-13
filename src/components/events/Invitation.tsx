@@ -2,6 +2,8 @@ import Link from "next/link";
 import { CornerFloral } from "@/components/brand/Botanicals";
 import { CalendarIcon, ClockIcon, LevelIcon, PinIcon, SeatIcon, TagIcon } from "@/components/brand/Icons";
 import { GoldRule, Mountains } from "@/components/brand/Ornaments";
+import { isPaidEvent } from "@/lib/data/paid";
+import { formatMoney } from "@/lib/money";
 import { EXPERIENCE_LEVELS, type PublicEvent } from "@/lib/types";
 import { formatDate, formatTimeRange, formatDateTime } from "@/lib/time";
 
@@ -80,7 +82,13 @@ export function Invitation({ event: e, headingLevel = "h3", showActions = true, 
         </Detail>
         <Detail icon={<SeatIcon />} label="Seats">{seatsLine(e)}</Detail>
         <Detail icon={<LevelIcon />} label="Who it's for">{EXPERIENCE_LEVELS[e.experienceLevel]}</Detail>
-        {e.price && <Detail icon={<TagIcon />} label="Cost">{e.price}</Detail>}
+        {(isPaidEvent(e) || e.price) && (
+          <Detail icon={<TagIcon />} label="Cost">
+            {isPaidEvent(e) && <>{formatMoney(e.seatPriceCents!)} per seat, paid online when you reserve</>}
+            {isPaidEvent(e) && e.price && <br />}
+            {e.price}
+          </Detail>
+        )}
       </dl>
       {e.rsvpDeadline && canRsvp && (
         <p className="mt-5 text-sm italic text-navy-soft">Kindly reply by {formatDateTime(e.rsvpDeadline)}</p>

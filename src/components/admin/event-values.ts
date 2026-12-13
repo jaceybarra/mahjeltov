@@ -11,7 +11,9 @@ export function eventToFormValues(e: ClubEvent): Record<string, string> {
     description: e.description, whatToBring: e.whatToBring,
     date: start.date, startTime: start.time, endTime: end.time,
     rsvpDeadlineDate: deadline.date, rsvpDeadlineTime: deadline.time,
-    capacity: String(e.capacity), price: e.price, publicLocation: e.publicLocation, privateLocation: e.privateLocation,
+    capacity: String(e.capacity), price: e.price,
+    seatPrice: e.seatPriceCents ? (e.seatPriceCents % 100 ? (e.seatPriceCents / 100).toFixed(2) : String(e.seatPriceCents / 100)) : "",
+    refundOnCancel: e.refundOnCancel ? "on" : "", publicLocation: e.publicLocation, privateLocation: e.privateLocation,
     shareLocationOnConfirm: e.shareLocationOnConfirm ? "on" : "", waitlistEnabled: e.waitlistEnabled ? "on" : "",
     imageUrl: e.imageUrl ?? "", status: e.status,
   };

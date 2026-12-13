@@ -62,6 +62,13 @@ export const eventSchema = z
     experienceLevel: z.enum(keys(EXPERIENCE_LEVELS)),
     capacity: z.coerce.number({ message: "Please enter how many seats." }).int("Whole numbers only, please.").min(1, "At least one seat, please.").max(500),
     price: z.string().trim().max(120).default(""),
+    seatPrice: z
+      .string()
+      .trim()
+      .default("")
+      .refine((v) => v === "" || /^\$?\d{1,4}(\.\d{1,2})?$/.test(v), "Please enter an amount like 15 or 12.50, or leave it blank for free.")
+      .refine((v) => v === "" || Number(v.replace(/^\$/, "")) === 0 || (Number(v.replace(/^\$/, "")) >= 0.5 && Number(v.replace(/^\$/, "")) <= 1000), "Online payments must be between $0.50 and $1,000."),
+    refundOnCancel: z.boolean(),
     publicLocation: z.string().trim().max(200).default(""),
     privateLocation: z.string().trim().max(400).default(""),
     shareLocationOnConfirm: z.boolean(),

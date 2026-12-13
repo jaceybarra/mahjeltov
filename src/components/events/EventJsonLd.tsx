@@ -1,3 +1,4 @@
+import { isPaidEvent } from "@/lib/data/paid";
 import { brand } from "@/content/site";
 import { config } from "@/lib/config";
 import { isoWithDenverOffset } from "@/lib/time";
@@ -27,7 +28,7 @@ export function EventJsonLd({ event: e }: { event: PublicEvent }) {
     organizer: { "@type": "Organization", name: `${brand.name}, ${brand.fullName}`, url: config.siteUrl },
     url: `${config.siteUrl}/events/${e.slug}`,
     ...(e.registrationState === "open" || e.registrationState === "waitlist"
-      ? { offers: { "@type": "Offer", url: `${config.siteUrl}/events/${e.slug}`, availability: e.registrationState === "open" ? "https://schema.org/InStock" : "https://schema.org/SoldOut", ...(e.price ? { description: e.price } : {}) } }
+      ? { offers: { "@type": "Offer", url: `${config.siteUrl}/events/${e.slug}`, availability: e.registrationState === "open" ? "https://schema.org/InStock" : "https://schema.org/SoldOut", ...(isPaidEvent(e) ? { price: (e.seatPriceCents! / 100).toFixed(2), priceCurrency: "USD" } : {}), ...(e.price ? { description: e.price } : {}) } }
       : {}),
   };
   return <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(data).replace(/</g, "\\u003c") }} />;

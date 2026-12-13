@@ -9,15 +9,41 @@ export type RegistrationInput = Pick<Registration, "firstName" | "lastName" | "e
 export type MemberInput = Omit<Member, "id" | "createdAt" | "updatedAt">;
 
 export type RegisterResult =
-  | { result: "confirmed" | "waitlisted"; registration: Registration }
+  /** "payment": a paid event; a seat is held while the guest pays. */
+  | { result: "confirmed" | "waitlisted" | "payment"; registration: Registration }
   | { result: "duplicate"; registration: Registration }
   | { result: "full" | "closed" | "not-found" };
 
 export type CancelResult =
-  | { result: "cancelled"; registration: Registration; promoted: Registration[] }
+  | { result: "cancelled"; registration: Registration; previousStatus: RegistrationStatus; promoted: Registration[] }
   | { result: "already-cancelled" | "not-found" };
 
-export type SeatCounts = Record<string, { confirmed: number; waitlisted: number }>;
+/** held = seats held for guests who are paying right now (unexpired holds). */
+export type SeatCounts = Record<string, { confirmed: number; waitlisted: number; held: number }>;
+
+export type PaymentInfo = { sessionId: string; paymentIntent: string | null; amountCents: number };
+export type MarkPaidResult =
+  | { result: "confirmed" | "already"; registration: Registration }
+  /** Paid, but the hold had lapsed and the seat was given away: the caller refunds. */
+  | { result: "no-seat"; registration: Registration }
+  | { result: "not-found" };
+export type ReleaseResult = { expired: Registration[]; promoted: Registration[] };
+
+/** How long a seat is held while a new guest is on the payment page. */
+export const CHECKOUT_HOLD_MINUTES = 35;
+/** How long a waitlisted guest has to pay once a seat is offered to them. */
+export const OFFER_HOLD_HOURS = 24;
+
+export { isPaidEvent } from "./paid";
+
+/** When an offered seat's hold ends: a day, or when the event starts if sooner. */
+export function offerHoldUntil(e: Pick<ClubEvent, "startsAt">, now = Date.now()): string {
+  return new Date(Math.min(now + OFFER_HOLD_HOURS * 3600_000, new Date(e.startsAt).getTime())).toISOString();
+}
+export const checkoutHoldUntil = (now = Date.now()) => new Date(now + CHECKOUT_HOLD_MINUTES * 60_000).toISOString();
+
+export const hasActiveHold = (r: Pick<Registration, "status" | "holdExpiresAt">, now = Date.now()) =>
+  r.status === "pending_payment" && Boolean(r.holdExpiresAt) && new Date(r.holdExpiresAt!).getTime() > now;
 
 /** Everything the site stores. Implemented by Supabase and by the dev file store. */
 export interface Store {
@@ -35,6 +61,18 @@ export interface Store {
   setRegistrationStatus(id: string, status: RegistrationStatus): Promise<Registration>;
   /** Move waitlisted guests into open seats (after a cancellation or capacity change). */
   fillFromWaitlist(eventId: string): Promise<Registration[]>;
+  getRegistration(id: string): Promise<Registration | null>;
+
+  /* Payments */
+  /** Remember the Stripe Checkout session for a held seat (and how long the hold lasts). */
+  attachCheckout(id: string, sessionId: string, holdExpiresAt: string): Promise<Registration | null>;
+  /** Record a verified payment. Safe to call twice (webhook + return page). */
+  markPaid(id: string, info: PaymentInfo): Promise<MarkPaidResult>;
+  markRefunded(id: string): Promise<Registration>;
+  /** Expire lapsed seat holds and offer the freed seats to the waitlist. */
+  releaseExpiredHolds(eventId?: string): Promise<ReleaseResult>;
+  /** Organizer: offer a waitlisted guest a seat with a payment link. */
+  offerSeat(id: string): Promise<Registration>;
 
   upsertMember(input: MemberInput): Promise<{ member: Member; isNew: boolean }>;
   listMembers(): Promise<Member[]>;
@@ -66,12 +104,13 @@ export function getStore(): Promise<Store> {
 
 /* ------------------------------------------------------------------------ */
 
-export function registrationState(e: ClubEvent, confirmed: number, now = Date.now()): RegistrationState {
+/** `taken` counts confirmed guests plus seats held for guests who are paying. */
+export function registrationState(e: ClubEvent, taken: number, now = Date.now()): RegistrationState {
   if (e.status === "cancelled") return "cancelled";
   if (new Date(e.endsAt).getTime() < now) return "past";
   if (new Date(e.startsAt).getTime() < now) return "closed";
   if (e.rsvpDeadline && new Date(e.rsvpDeadline).getTime() < now) return "closed";
-  if (confirmed >= e.capacity) return e.waitlistEnabled ? "waitlist" : "full";
+  if (taken >= e.capacity) return e.waitlistEnabled ? "waitlist" : "full";
   return "open";
 }
 
@@ -79,13 +118,14 @@ export function registrationState(e: ClubEvent, confirmed: number, now = Date.no
 export function toPublicEvent(e: ClubEvent, counts: SeatCounts): PublicEvent {
   // eslint-disable-next-line @typescript-eslint/no-unused-vars
   const { privateLocation, ...rest } = e;
-  const c = counts[e.id] ?? { confirmed: 0, waitlisted: 0 };
+  const c = counts[e.id] ?? { confirmed: 0, waitlisted: 0, held: 0 };
+  const taken = c.confirmed + c.held;
   return {
     ...rest,
-    seatsTaken: c.confirmed,
-    seatsLeft: Math.max(e.capacity - c.confirmed, 0),
+    seatsTaken: taken,
+    seatsLeft: Math.max(e.capacity - taken, 0),
     waitlistCount: c.waitlisted,
-    registrationState: registrationState(e, c.confirmed),
+    registrationState: registrationState(e, taken),
   };
 }
 

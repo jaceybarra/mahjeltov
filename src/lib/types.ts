@@ -50,7 +50,11 @@ export type ClubEvent = {
   imageUrl: string | null;
   experienceLevel: EventLevel;
   capacity: number;
-  price: string; // free text, e.g. "Free" — empty means not listed
+  price: string; // optional free-text cost note, e.g. "Bring a snack to share"; empty means not listed
+  /** Seat price paid online through Stripe, in US cents. null means free to reserve. */
+  seatPriceCents: number | null;
+  /** Refund automatically when a paid guest cancels before the RSVP deadline. The organizer decides. */
+  refundOnCancel: boolean;
   publicLocation: string; // general area only, e.g. "Traverse Mountain, Lehi"; never a street address
   privateLocation: string; // full address: NEVER sent to public pages
   shareLocationOnConfirm: boolean;
@@ -71,7 +75,12 @@ export type PublicEvent = Omit<ClubEvent, "privateLocation"> & {
   registrationState: RegistrationState;
 };
 
-export type RegistrationStatus = "confirmed" | "waitlisted" | "cancelled";
+/**
+ * pending_payment: a seat is held while the guest pays (holdExpiresAt).
+ * expired: the hold ran out before payment arrived; the seat went back.
+ */
+export type RegistrationStatus = "confirmed" | "waitlisted" | "cancelled" | "pending_payment" | "expired";
+export type PaymentStatus = "none" | "pending" | "paid" | "refunded";
 
 export type Registration = {
   id: string;
@@ -84,6 +93,12 @@ export type Registration = {
   note: string;
   status: RegistrationStatus;
   token: string;
+  paymentStatus: PaymentStatus;
+  amountCents: number | null;
+  stripeSessionId: string | null;
+  stripePaymentIntent: string | null;
+  holdExpiresAt: string | null;
+  paidAt: string | null;
   createdAt: string;
   updatedAt: string;
 };

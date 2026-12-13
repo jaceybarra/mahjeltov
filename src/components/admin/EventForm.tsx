@@ -41,7 +41,7 @@ function Fieldset({ legend, children }: { legend: string; children: React.ReactN
   );
 }
 
-export function EventForm({ mode, initial }: { mode: "create" | "edit"; initial: EventFormValues }) {
+export function EventForm({ mode, initial, paymentsReady }: { mode: "create" | "edit"; initial: EventFormValues; paymentsReady: boolean }) {
   const [state, action] = useActionState(mode === "create" ? createEvent : updateEvent, { status: "idle", version: 0 } as FormState);
   const v = { ...initial, ...((state.values as EventFormValues) ?? {}) };
   const e = state.errors ?? {};
@@ -82,9 +82,26 @@ export function EventForm({ mode, initial }: { mode: "create" | "edit"; initial:
       <Fieldset legend="Seats">
         <div className="grid gap-5 sm:grid-cols-2">
           <TextField name="capacity" label="Number of seats" type="number" inputMode="numeric" required defaultValue={v.capacity} error={e.capacity} hint="Four players per table: 4 tables = 16 seats." />
-          <TextField name="price" label="Cost" defaultValue={v.price} error={e.price} hint='Optional, e.g. "Free" or "$10, paid at the door". Leave blank to hide.' />
+          <TextField name="price" label="Cost note (optional)" defaultValue={v.price} error={e.price} hint='Shown on the invitation, e.g. "Includes dinner" or "$5 for the prize pot, paid at the door". Leave blank to hide.' />
         </div>
-        <Toggle name="waitlistEnabled" label="Offer a waitlist when full" hint="Waiting guests are moved in automatically, in order, when a seat opens, and emailed." defaultChecked={checked("waitlistEnabled")} />
+        <Toggle name="waitlistEnabled" label="Offer a waitlist when full" hint="When a seat opens, the next guest in line is emailed. Free events move them in automatically; paid events hold the seat for a day while they pay." defaultChecked={checked("waitlistEnabled")} />
+      </Fieldset>
+
+      <Fieldset legend="Seat payment (optional)">
+        {!paymentsReady && (
+          <p className="border-l-2 border-antique bg-champagne/10 px-4 py-3 text-sm text-ink">
+            Online payments are switched off until Stripe is connected (see the setup guide). If you set a price now, the RSVP form will say payment isn&rsquo;t set up yet and won&rsquo;t take reservations.
+          </p>
+        )}
+        <TextField
+          name="seatPrice" label="Price per seat (US dollars)" inputMode="decimal" defaultValue={v.seatPrice} error={e.seatPrice}
+          hint="Leave blank for a free event. With a price, guests pay by card on Stripe's secure page to reserve, and their seat is held for 35 minutes while they pay. Stripe's standard fee is taken from each payment."
+        />
+        <Toggle
+          name="refundOnCancel" label="Refund automatically when a paid guest cancels"
+          hint="Applies until the RSVP deadline (or the start time, if there's no deadline). Turn off to handle refunds yourself; you'll be emailed when a paid guest cancels."
+          defaultChecked={checked("refundOnCancel")}
+        />
       </Fieldset>
 
       <Fieldset legend="Location">

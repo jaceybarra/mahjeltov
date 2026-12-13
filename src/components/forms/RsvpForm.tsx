@@ -11,7 +11,7 @@ import { EmailNote, FormAlert, SpamGuards, SubmitButton, TextArea, TextField } f
 
 const initial: FormState<RsvpData> = { status: "idle", version: 0 };
 
-export function RsvpForm({ eventId, eventTitle, waitlist, dateLine }: { eventId: string; eventTitle: string; waitlist: boolean; dateLine: string }) {
+export function RsvpForm({ eventId, eventTitle, waitlist, dateLine, seatPrice }: { eventId: string; eventTitle: string; waitlist: boolean; dateLine: string; seatPrice?: string }) {
   const [state, action] = useActionState(rsvp, initial);
   const doneRef = useRef<HTMLDivElement>(null);
   const v = (state.values ?? {}) as Record<string, string>;
@@ -74,8 +74,16 @@ export function RsvpForm({ eventId, eventTitle, waitlist, dateLine }: { eventId:
         </div>
       </div>
       <TextArea name="note" label="A note for the host" rows={3} maxLength={500} defaultValue={v.note} error={e.note} placeholder="New to Mahjong, coming with a friend, dietary notes…" />
-      <SubmitButton pendingText={waitlist ? "Adding you…" : "Saving your seat…"} className="btn btn-primary w-full">
-        {waitlist ? "Join the Waitlist" : "Reserve My Seat"}
+      {seatPrice && !waitlist && (
+        <p className="border-y border-champagne/60 py-3 text-center text-sm text-navy-soft">
+          Next, you&rsquo;ll pay <strong className="text-navy">{seatPrice}</strong> on Stripe&rsquo;s secure checkout page. Your seat is held for you while you pay.
+        </p>
+      )}
+      {seatPrice && waitlist && (
+        <p className="text-center text-sm text-navy-soft">Joining the waitlist is free. If a seat opens, we&rsquo;ll hold it for you and email a link to pay {seatPrice}.</p>
+      )}
+      <SubmitButton pendingText={waitlist ? "Adding you…" : seatPrice ? "Holding your seat…" : "Saving your seat…"} className="btn btn-primary w-full">
+        {waitlist ? "Join the Waitlist" : seatPrice ? `Continue to Payment · ${seatPrice}` : "Reserve My Seat"}
       </SubmitButton>
       <p className="text-center text-xs text-navy-soft">
         One reservation per person. Your details are only shared with the host. <Link href="/privacy" className="underline decoration-champagne underline-offset-4">Privacy</Link>
@@ -84,14 +92,20 @@ export function RsvpForm({ eventId, eventTitle, waitlist, dateLine }: { eventId:
   );
 }
 
-function AlreadyRegistered({ eventId, status, firstName }: { eventId: string; status: "confirmed" | "waitlisted"; firstName: string }) {
+function AlreadyRegistered({ eventId, status, firstName }: { eventId: string; status: "confirmed" | "waitlisted" | "pending"; firstName: string }) {
   const [state, action] = useActionState(resendRsvpLink, { status: "idle", version: 0 } as FormState);
   return (
     <div className="frame-double px-6 py-10 text-center sm:px-10" aria-live="polite">
       <p className="script text-[2.8rem] leading-none text-navy">Welcome back, {firstName}!</p>
       <p className="mx-auto mt-4 max-w-md text-navy-soft">
-        That email address is already {status === "confirmed" ? "on the guest list" : "on the waitlist"} for this event, so there&rsquo;s nothing more to do.
-        Lost your reservation link? We can email it to you again.
+        {status === "pending" ? (
+          <>That email address already has a seat held for this event, waiting for payment. We can email you the link to finish paying.</>
+        ) : (
+          <>
+            That email address is already {status === "confirmed" ? "on the guest list" : "on the waitlist"} for this event, so there&rsquo;s nothing more to do.
+            Lost your reservation link? We can email it to you again.
+          </>
+        )}
       </p>
       {state.status === "success" ? (
         <p className="mt-6 text-navy">{state.message}</p>

@@ -19,7 +19,8 @@ const MAX_AGE = 60 * 60 * 12; // 12 hours
 
 export const DEV_DEFAULT_PASSWORD = "mahjletov";
 
-const devSecret = randomBytes(32).toString("hex");
+// Shared across module copies (pages and API routes are bundled separately in dev).
+const devSecret = ((globalThis as { __mjDevSecret?: string }).__mjDevSecret ??= randomBytes(32).toString("hex"));
 function secret() {
   if (config.admin.sessionSecret) return config.admin.sessionSecret;
   if (config.isProduction) throw new Error("SESSION_SECRET must be set in production.");

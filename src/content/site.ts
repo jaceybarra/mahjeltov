@@ -88,7 +88,7 @@ export const faqs: { q: string; a: string }[] = [
   },
   {
     q: "Is there a cost to attend?",
-    a: "Any cost is listed on the event's invitation. If you don't see a price, there isn't one listed for that gathering.",
+    a: "Any cost is listed on the event's invitation. Some gatherings ask for a seat payment, made by card on Stripe's secure checkout page when you reserve; whether you can get a refund if you cancel is shown on that event's page. If you don't see a price, there isn't one listed for that gathering.",
   },
   {
     q: "Where are gatherings held?",
@@ -96,7 +96,7 @@ export const faqs: { q: string; a: string }[] = [
   },
   {
     q: "What if an event is full?",
-    a: "Join the waitlist. If a seat opens, the next person on the list is moved in automatically and receives an email with the details.",
+    a: "Join the waitlist. If a seat opens, the next person on the list is emailed: for free gatherings they're moved in automatically, and for paid gatherings the seat is held for them for a day while they pay.",
   },
   {
     q: "How do I cancel my RSVP?",

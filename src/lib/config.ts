@@ -26,6 +26,13 @@ export const config = {
     devPassword: env("ADMIN_PASSWORD"),
     sessionSecret: env("SESSION_SECRET"),
   },
+  stripe: {
+    secretKey: env("STRIPE_SECRET_KEY"), // sk_test_… while testing, sk_live_… when real
+    webhookSecret: env("STRIPE_WEBHOOK_SECRET"), // whsec_… from the Stripe webhook endpoint
+    // Local testing only: point at a mock server. Ignored in production.
+    apiBase: process.env.NODE_ENV === "production" ? "https://api.stripe.com" : env("STRIPE_API_BASE") ?? "https://api.stripe.com",
+  },
+  cronSecret: env("CRON_SECRET"),
   isProduction: process.env.NODE_ENV === "production",
 };
 
@@ -40,3 +47,6 @@ export const isEmailConfigured = Boolean(config.email.resendApiKey && config.ema
  * (.data/dev-store.json) seeded with clearly labelled sample events.
  */
 export const isDevMode = !isSupabaseConfigured;
+
+/** Online seat payments work only when both Stripe values are present. */
+export const isPaymentsConfigured = Boolean(config.stripe.secretKey && config.stripe.webhookSecret);

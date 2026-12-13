@@ -2,6 +2,7 @@ import Link from "next/link";
 import { EventForm } from "@/components/admin/EventForm";
 import { AdminTitle } from "@/components/admin/ui";
 import { brand } from "@/content/site";
+import { isPaymentsConfigured } from "@/lib/config";
 import { getStore } from "@/lib/data/store";
 import { eventToFormValues } from "@/components/admin/event-values";
 
@@ -19,7 +20,7 @@ export default async function NewEvent({ searchParams }: { searchParams: Promise
     initial = {
       title: brand.monthlyEvent, eventType: "monthly-social", experienceLevel: "all", description: "", whatToBring: "",
       date: "", startTime: "18:30", endTime: "21:00", rsvpDeadlineDate: "", rsvpDeadlineTime: "",
-      capacity: "16", price: "", publicLocation: "Traverse Mountain, Lehi", privateLocation: "",
+      capacity: "16", price: "", seatPrice: "", refundOnCancel: "on", publicLocation: "Traverse Mountain, Lehi", privateLocation: "",
       shareLocationOnConfirm: "on", waitlistEnabled: "on", imageUrl: "", status: "published",
     };
   }
@@ -31,7 +32,7 @@ export default async function NewEvent({ searchParams }: { searchParams: Promise
         title={source ? "Duplicate event" : "Create a new event"}
         intro={source ? <>Copied from “{source.title}”. Choose the new date, check the details, then create it.</> : "Fill in the details below. Everything can be changed later."}
       />
-      <div className="max-w-3xl"><EventForm mode="create" initial={initial} /></div>
+      <div className="max-w-3xl"><EventForm mode="create" initial={initial} paymentsReady={isPaymentsConfigured} /></div>
     </>
   );
 }

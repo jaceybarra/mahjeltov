@@ -1,7 +1,8 @@
 import "server-only";
 import { brand } from "@/content/site";
 import { config, isEmailConfigured } from "@/lib/config";
-import { formatDate, formatTimeRange } from "@/lib/time";
+import { formatMoney } from "@/lib/money";
+import { formatDate, formatDateTime, formatTimeRange } from "@/lib/time";
 import type { ClubEvent, Registration } from "@/lib/types";
 
 export type EmailOutcome = "sent" | "not-configured" | "failed";
@@ -72,15 +73,16 @@ ${btn}
 </td></tr></table></body></html>`;
 }
 
-function eventBlock(e: ClubEvent, opts: { includeAddress: boolean }) {
+function eventBlock(e: ClubEvent, opts: { includeAddress: boolean; paid?: Registration }) {
   const loc = opts.includeAddress && e.privateLocation ? e.privateLocation : e.publicLocation || "Shared with confirmed guests";
   const row = (k: string, v: string) =>
     `<tr><td style="padding:6px 14px 6px 0;font:600 11px/1.5 Arial,Helvetica,sans-serif;letter-spacing:2px;text-transform:uppercase;color:#3B5F84;vertical-align:top;white-space:nowrap">${k}</td><td style="padding:6px 0;font:15px/1.5 Arial,Helvetica,sans-serif;color:#052643">${v}</td></tr>`;
   return `<table role="presentation" cellpadding="0" cellspacing="0" style="margin:18px auto;border-top:1px solid #E6D3AE;border-bottom:1px solid #E6D3AE;padding:10px 0">
-${row("Event", esc(e.title))}${row("Date", esc(formatDate(e.startsAt)))}${row("Time", esc(formatTimeRange(e.startsAt, e.endsAt)) + " (Mountain Time)")}${row("Where", nl2br(loc))}${e.whatToBring ? row("Bring", nl2br(e.whatToBring)) : ""}${e.price ? row("Cost", esc(e.price)) : ""}
+${row("Event", esc(e.title))}${row("Date", esc(formatDate(e.startsAt)))}${row("Time", esc(formatTimeRange(e.startsAt, e.endsAt)) + " (Mountain Time)")}${row("Where", nl2br(loc))}${e.whatToBring ? row("Bring", nl2br(e.whatToBring)) : ""}${opts.paid ? row("Paid", esc(paidLine(opts.paid))) : e.price ? row("Cost", esc(e.price)) : ""}
 </table>`;
 }
 
+const paidLine = (r: Registration) => `${formatMoney(r.amountCents ?? 0)}${r.paidAt ? ` on ${formatDate(r.paidAt)}` : ""}, by card through Stripe`;
 const manageUrl = (r: Registration) => `${config.siteUrl}/rsvp/${r.token}`;
 const eventText = (e: ClubEvent, includeAddress: boolean) =>
   [
@@ -91,7 +93,9 @@ const eventText = (e: ClubEvent, includeAddress: boolean) =>
     e.price && `Cost: ${e.price}`,
   ].filter(Boolean).join("\n");
 
-export function rsvpEmail(kind: "confirmed" | "waitlisted" | "promoted" | "cancelled", e: ClubEvent, r: Registration) {
+export type RsvpEmailKind = "confirmed" | "waitlisted" | "promoted" | "offered" | "cancelled";
+
+export function rsvpEmail(kind: RsvpEmailKind, e: ClubEvent, r: Registration, opts: { refundedCents?: number; refundPending?: boolean } = {}) {
   const includeAddress = (kind === "confirmed" || kind === "promoted") && e.shareLocationOnConfirm;
   const hi = `<p>Dear ${esc(r.firstName)},</p>`;
   const link = manageUrl(r);
@@ -107,10 +111,26 @@ export function rsvpEmail(kind: "confirmed" | "waitlisted" | "promoted" | "cance
           preheader: `${formatDate(e.startsAt)} · ${formatTimeRange(e.startsAt, e.endsAt)}`,
           script: kind === "promoted" ? "A Seat for You!" : "See You Soon!",
           heading: e.title,
-          body: `${hi}<p>${lead}</p>${eventBlock(e, { includeAddress })}${includeAddress ? `<p style="font-size:13px;color:#3B5F84">Please keep the address to yourself: it's someone's home.</p>` : ""}<p>Plans change? Use the button below to view or cancel your reservation so someone on the waitlist can take your seat.</p>`,
+          body: `${hi}<p>${lead}</p>${eventBlock(e, { includeAddress, paid: r.paymentStatus === "paid" ? r : undefined })}${includeAddress ? `<p style="font-size:13px;color:#3B5F84">Please keep the address to yourself: it's someone's home.</p>` : ""}<p>Plans change? Use the button below to view or cancel your reservation so someone on the waitlist can take your seat.</p>`,
           button: { href: link, label: "View my reservation" },
         }),
-        text: `Dear ${r.firstName},\n\n${lead}\n\n${eventText(e, includeAddress)}\n\nView or cancel your reservation: ${link}\n\n${brand.tagline}`,
+        text: `Dear ${r.firstName},\n\n${lead}\n\n${eventText(e, includeAddress)}${r.paymentStatus === "paid" ? `\nPaid: ${paidLine(r)}` : ""}\n\nView or cancel your reservation: ${link}\n\n${brand.tagline}`,
+      };
+    }
+    case "offered": {
+      const amount = formatMoney(r.amountCents ?? e.seatPriceCents ?? 0);
+      const until = r.holdExpiresAt ? formatDateTime(r.holdExpiresAt) : "soon";
+      const lead = `A seat is being held for you! To make it yours, pay ${amount} by ${until} (Mountain Time). If payment isn't made by then, the seat goes to the next person waiting.`;
+      return {
+        subject: `A seat is held for you: ${e.title}`,
+        html: shell({
+          preheader: `Pay ${amount} by ${until} to confirm your seat.`,
+          script: "A Seat for You!",
+          heading: e.title,
+          body: `${hi}<p>${esc(lead)}</p>${eventBlock(e, { includeAddress: false })}<p style="font-size:13px;color:#3B5F84">You'll pay securely on Stripe's checkout page. Card details never touch our website.</p>`,
+          button: { href: link, label: `Pay ${amount} & confirm` },
+        }),
+        text: `Dear ${r.firstName},\n\n${lead}\n\n${eventText(e, false)}\n\nPay and confirm your seat: ${link}`,
       };
     }
     case "waitlisted":
@@ -125,18 +145,24 @@ export function rsvpEmail(kind: "confirmed" | "waitlisted" | "promoted" | "cance
         }),
         text: `Dear ${r.firstName},\n\nEvery seat is currently taken, so you're on the waitlist. If a seat opens up you'll be moved in automatically and we'll email you.\n\n${eventText(e, false)}\n\nView or leave the waitlist: ${link}`,
       };
-    case "cancelled":
+    case "cancelled": {
+      const refund = opts.refundedCents
+        ? `A refund of ${formatMoney(opts.refundedCents)} has been issued to your card. Refunds usually take 5 to 10 business days to appear.`
+        : opts.refundPending
+          ? "Your payment was not refunded automatically. The organizer has been told and will be in touch."
+          : "";
       return {
         subject: `Reservation cancelled: ${e.title}`,
         html: shell({
           preheader: "Your reservation has been cancelled.",
           script: "We'll Miss You",
           heading: e.title,
-          body: `${hi}<p>Your reservation for ${esc(e.title)} on ${esc(formatDate(e.startsAt))} has been cancelled. Thank you for letting us know, as it helps someone else take your seat.</p><p>We hope to see you at the next one.</p>`,
+          body: `${hi}<p>Your reservation for ${esc(e.title)} on ${esc(formatDate(e.startsAt))} has been cancelled. Thank you for letting us know, as it helps someone else take your seat.</p>${refund ? `<p>${esc(refund)}</p>` : ""}<p>We hope to see you at the next one.</p>`,
           button: { href: `${config.siteUrl}/events`, label: "See upcoming events" },
         }),
-        text: `Dear ${r.firstName},\n\nYour reservation for ${e.title} on ${formatDate(e.startsAt)} has been cancelled. We hope to see you at the next one.\n\n${config.siteUrl}/events`,
+        text: `Dear ${r.firstName},\n\nYour reservation for ${e.title} on ${formatDate(e.startsAt)} has been cancelled.${refund ? ` ${refund}` : ""} We hope to see you at the next one.\n\n${config.siteUrl}/events`,
       };
+    }
   }
 }
 
@@ -165,16 +191,39 @@ export function organizerNotice(subject: string, lines: [string, string][]) {
   };
 }
 
-export function eventCancelledEmail(e: ClubEvent, r: Registration, note: string) {
+export function eventCancelledEmail(e: ClubEvent, r: Registration, note: string, refundLine = "") {
   return {
     subject: `Cancelled: ${e.title} on ${formatDate(e.startsAt)}`,
     html: shell({
       preheader: "We're sorry to say this gathering has been cancelled.",
       script: "With Our Apologies",
       heading: e.title,
-      body: `<p>Dear ${esc(r.firstName)},</p><p>We're sorry to let you know that ${esc(e.title)} on ${esc(formatDate(e.startsAt))} has been cancelled.</p>${note ? `<p>${nl2br(note)}</p>` : ""}<p>We hope to see you at the next one.</p>`,
+      body: `<p>Dear ${esc(r.firstName)},</p><p>We're sorry to let you know that ${esc(e.title)} on ${esc(formatDate(e.startsAt))} has been cancelled.</p>${note ? `<p>${nl2br(note)}</p>` : ""}${refundLine ? `<p>${esc(refundLine)}</p>` : ""}<p>We hope to see you at the next one.</p>`,
       button: { href: `${config.siteUrl}/events`, label: "See upcoming events" },
     }),
-    text: `Dear ${r.firstName},\n\nWe're sorry to let you know that ${e.title} on ${formatDate(e.startsAt)} has been cancelled.\n${note ? `\n${note}\n` : ""}\nUpcoming events: ${config.siteUrl}/events`,
+    text: `Dear ${r.firstName},\n\nWe're sorry to let you know that ${e.title} on ${formatDate(e.startsAt)} has been cancelled.\n${note ? `\n${note}\n` : ""}${refundLine ? `\n${refundLine}\n` : ""}\nUpcoming events: ${config.siteUrl}/events`,
   };
+}
+
+/** Payment arrived after the hold ended and the seat was gone: refunded. */
+export function paymentNoSeatEmail(e: ClubEvent, r: Registration, refunded: boolean) {
+  const amount = formatMoney(r.amountCents ?? 0);
+  const what = refunded
+    ? `Your ${amount} payment has been refunded in full. Refunds usually take 5 to 10 business days to appear.`
+    : `We're refunding your ${amount} payment; the organizer has been told and will make sure it goes through.`;
+  return {
+    subject: `About your payment: ${e.title}`,
+    html: shell({
+      preheader: "Your payment came through after the seat had been released.",
+      script: "Our Apologies",
+      heading: e.title,
+      body: `<p>Dear ${esc(r.firstName)},</p><p>Your payment came through after your seat hold had ended, and the seat had already gone to someone else. We're so sorry.</p><p>${esc(what)}</p>`,
+      button: { href: `${config.siteUrl}/events/${e.slug}`, label: "See the event" },
+    }),
+    text: `Dear ${r.firstName},\n\nYour payment came through after your seat hold had ended, and the seat had already gone to someone else. We're so sorry.\n\n${what}\n\n${config.siteUrl}/events/${e.slug}`,
+  };
+}
+
+export function eventCancelledRefundLine(cents: number) {
+  return `Your ${formatMoney(cents)} seat payment has been refunded. Refunds usually take 5 to 10 business days to appear.`;
 }

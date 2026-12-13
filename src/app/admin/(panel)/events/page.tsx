@@ -35,7 +35,7 @@ function EventTable({ events, counts, past }: { events: ClubEvent[]; counts: Sea
   return (
     <ul className="divide-y divide-champagne/50">
       {events.map((e) => {
-        const c = counts[e.id] ?? { confirmed: 0, waitlisted: 0 };
+        const c = counts[e.id] ?? { confirmed: 0, waitlisted: 0, held: 0 };
         return (
           <li key={e.id} className="flex flex-wrap items-center justify-between gap-4 py-4">
             <div>

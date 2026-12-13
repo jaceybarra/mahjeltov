@@ -3,7 +3,7 @@ import { randomUUID } from "node:crypto";
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { config } from "@/lib/config";
 import type { ClubEvent, ContactMessage, GalleryPhoto, Member, Registration } from "@/lib/types";
-import type { Store, SeatCounts, EventInput } from "./store";
+import { offerHoldUntil, type Store, type SeatCounts, type EventInput } from "./store";
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 type Row = Record<string, any>;
@@ -15,6 +15,7 @@ const eventFromRow = (r: Row): ClubEvent => ({
   experienceLevel: r.experience_level, capacity: r.capacity, price: r.price, publicLocation: r.public_location,
   privateLocation: r.private_location, shareLocationOnConfirm: r.share_location_on_confirm,
   waitlistEnabled: r.waitlist_enabled, status: r.status, isSample: r.is_sample, createdAt: r.created_at, updatedAt: r.updated_at,
+  seatPriceCents: r.seat_price_cents ?? null, refundOnCancel: Boolean(r.refund_on_cancel),
 });
 const eventToRow = (e: Partial<EventInput>): Row => {
   const map: Record<string, string> = {
@@ -22,7 +23,7 @@ const eventToRow = (e: Partial<EventInput>): Row => {
     startsAt: "starts_at", endsAt: "ends_at", rsvpDeadline: "rsvp_deadline", imageUrl: "image_url",
     experienceLevel: "experience_level", capacity: "capacity", price: "price", publicLocation: "public_location",
     privateLocation: "private_location", shareLocationOnConfirm: "share_location_on_confirm",
-    waitlistEnabled: "waitlist_enabled", status: "status",
+    waitlistEnabled: "waitlist_enabled", status: "status", seatPriceCents: "seat_price_cents", refundOnCancel: "refund_on_cancel",
   };
   const out: Row = {};
   for (const [k, v] of Object.entries(e)) if (k in map && v !== undefined) out[map[k]] = v;
@@ -31,6 +32,9 @@ const eventToRow = (e: Partial<EventInput>): Row => {
 const regFromRow = (r: Row): Registration => ({
   id: r.id, eventId: r.event_id, firstName: r.first_name, lastName: r.last_name, email: r.email, phone: r.phone,
   experience: r.experience, note: r.note, status: r.status, token: r.token, createdAt: r.created_at, updatedAt: r.updated_at,
+  paymentStatus: r.payment_status ?? "none", amountCents: r.amount_cents ?? null, stripeSessionId: r.stripe_session_id ?? null,
+  stripePaymentIntent: r.stripe_payment_intent ?? null, paidAt: r.paid_at ?? null,
+  holdExpiresAt: r.hold_expires_at ? new Date(r.hold_expires_at).toISOString() : null,
 });
 const memberFromRow = (r: Row): Member => ({
   id: r.id, firstName: r.first_name, lastName: r.last_name, email: r.email, phone: r.phone, experience: r.experience,
@@ -55,6 +59,8 @@ export function createSupabaseStore(): Store {
   });
 
   const getReg = async (id: string) => regFromRow(check(await db.from("registrations").select("*").eq("id", id).single()));
+  const getRegs = async (ids?: string[] | null) =>
+    ids?.length ? (check(await db.from("registrations").select("*").in("id", ids).order("created_at")) as Row[]).map(regFromRow) : [];
 
   return {
     listEvents: async () => check(await db.from("events").select("*").order("starts_at")).map(eventFromRow),
@@ -81,7 +87,7 @@ export function createSupabaseStore(): Store {
     },
     seatCounts: async () => {
       const out: SeatCounts = {};
-      for (const r of check(await db.from("event_seat_counts").select("*")) as Row[]) out[r.event_id] = { confirmed: r.confirmed, waitlisted: r.waitlisted };
+      for (const r of check(await db.from("event_seat_counts").select("*")) as Row[]) out[r.event_id] = { confirmed: r.confirmed, waitlisted: r.waitlisted, held: r.held ?? 0 };
       return out;
     },
 
@@ -93,7 +99,7 @@ export function createSupabaseStore(): Store {
         }),
       ) as Row[];
       const { result, registration_id } = rows[0];
-      if (result === "confirmed" || result === "waitlisted" || result === "duplicate") {
+      if (result === "confirmed" || result === "waitlisted" || result === "payment" || result === "duplicate") {
         return { result, registration: await getReg(registration_id) };
       }
       return { result };
@@ -104,17 +110,66 @@ export function createSupabaseStore(): Store {
     },
     cancelByToken: async (token) => {
       const rows = check(await db.rpc("cancel_registration", { p_token: token })) as Row[];
-      const { result, registration_id, promoted_ids } = rows[0];
+      const { result, registration_id, previous_status, promoted_ids } = rows[0];
       if (result !== "cancelled") return { result };
-      const promoted = promoted_ids?.length
-        ? check(await db.from("registrations").select("*").in("id", promoted_ids)).map(regFromRow)
-        : [];
-      return { result, registration: await getReg(registration_id), promoted };
+      return { result, registration: await getReg(registration_id), previousStatus: previous_status, promoted: await getRegs(promoted_ids) };
     },
     listRegistrations: async (eventId) => check(await db.from("registrations").select("*").eq("event_id", eventId).order("created_at")).map(regFromRow),
-    setRegistrationStatus: async (id, status) =>
-      regFromRow(check(await db.from("registrations").update({ status, updated_at: new Date().toISOString() }).eq("id", id).select("*").single())),
+    setRegistrationStatus: async (id, status) => {
+      const before = await getReg(id);
+      const row: Row = { status, updated_at: new Date().toISOString() };
+      if (status !== "pending_payment") {
+        row.hold_expires_at = null;
+        if (before.paymentStatus === "pending") row.payment_status = "none";
+      }
+      return regFromRow(check(await db.from("registrations").update(row).eq("id", id).select("*").single()));
+    },
     fillFromWaitlist: async (eventId) => (check(await db.rpc("fill_from_waitlist", { p_event_id: eventId })) as Row[]).map(regFromRow),
+    getRegistration: async (id) => {
+      const r = check(await db.from("registrations").select("*").eq("id", id).maybeSingle());
+      return r ? regFromRow(r) : null;
+    },
+
+    attachCheckout: async (id, sessionId, holdExpiresAt) => {
+      const r = check(
+        await db.from("registrations")
+          .update({ stripe_session_id: sessionId, hold_expires_at: holdExpiresAt, updated_at: new Date().toISOString() })
+          .eq("id", id).eq("status", "pending_payment").select("*").maybeSingle(),
+      );
+      return r ? regFromRow(r) : null;
+    },
+    markPaid: async (id, info) => {
+      const rows = check(
+        await db.rpc("mark_registration_paid", {
+          p_id: id, p_session_id: info.sessionId, p_payment_intent: info.paymentIntent, p_amount_cents: info.amountCents,
+        }),
+      ) as Row[];
+      const result = rows[0].result as "confirmed" | "already" | "no-seat" | "not-found";
+      if (result === "not-found") return { result };
+      return { result, registration: await getReg(id) };
+    },
+    markRefunded: async (id) =>
+      regFromRow(check(await db.from("registrations").update({ payment_status: "refunded", updated_at: new Date().toISOString() }).eq("id", id).select("*").single())),
+    releaseExpiredHolds: async (eventId) => {
+      const rows = check(await db.rpc("release_expired_holds", { p_event_id: eventId ?? null })) as Row[];
+      const ids = (k: string) => rows.filter((r) => r.kind === k).map((r) => r.registration_id as string);
+      return { expired: await getRegs(ids("expired")), promoted: await getRegs(ids("promoted")) };
+    },
+    offerSeat: async (id) => {
+      const before = await getReg(id);
+      const e = check(await db.from("events").select("*").eq("id", before.eventId).single());
+      return regFromRow(
+        check(
+          await db.from("registrations")
+            .update({
+              status: "pending_payment", payment_status: "pending", amount_cents: e.seat_price_cents,
+              hold_expires_at: offerHoldUntil({ startsAt: new Date(e.starts_at).toISOString() }), stripe_session_id: null,
+              updated_at: new Date().toISOString(),
+            })
+            .eq("id", id).select("*").single(),
+        ),
+      );
+    },
 
     upsertMember: async (m) => {
       const email = m.email.toLowerCase();

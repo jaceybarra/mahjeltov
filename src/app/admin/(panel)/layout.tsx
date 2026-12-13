@@ -2,7 +2,7 @@ import Link from "next/link";
 import { logout } from "@/app/admin/actions";
 import { AdminNav } from "@/components/admin/AdminNav";
 import { requireAdmin } from "@/lib/auth";
-import { isDevMode, isEmailConfigured } from "@/lib/config";
+import { isDevMode, isEmailConfigured, isPaymentsConfigured } from "@/lib/config";
 
 export const dynamic = "force-dynamic";
 
@@ -10,10 +10,11 @@ export default async function PanelLayout({ children }: { children: React.ReactN
   const session = await requireAdmin();
   return (
     <>
-      {(isDevMode || !isEmailConfigured) && (
+      {(isDevMode || !isEmailConfigured || !isPaymentsConfigured) && (
         <div role="note" className="bg-ink px-4 py-2 text-center text-[0.78rem] text-cream">
           {isDevMode ? "Development mode: changes are saved to a local file, not the live database." : ""}
           {!isEmailConfigured ? " Emails are not being sent until Resend is connected." : ""}
+          {!isPaymentsConfigured ? " Online seat payments are off until Stripe is connected." : ""}
         </div>
       )}
       <header className="border-b border-champagne/70 bg-paper">

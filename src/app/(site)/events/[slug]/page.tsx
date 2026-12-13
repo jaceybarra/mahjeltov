@@ -6,10 +6,12 @@ import { GoldRule } from "@/components/brand/Ornaments";
 import { EventJsonLd } from "@/components/events/EventJsonLd";
 import { Invitation, seatsLine } from "@/components/events/Invitation";
 import { RsvpForm } from "@/components/forms/RsvpForm";
-import { config } from "@/lib/config";
-import { getPublicEventBySlug } from "@/lib/data/store";
+import { config, isPaymentsConfigured } from "@/lib/config";
+import { getPublicEventBySlug, isPaidEvent } from "@/lib/data/store";
+import { autoRefundApplies, formatMoney, refundCutoff } from "@/lib/money";
+import { releaseHolds } from "@/lib/payments";
 import { googleCalendarUrl } from "@/lib/ics";
-import { formatDate, formatTimeRange } from "@/lib/time";
+import { formatDate, formatTime, formatTimeRange } from "@/lib/time";
 
 export const dynamic = "force-dynamic";
 
@@ -31,10 +33,18 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
 
 export default async function EventPage({ params }: Props) {
   const { slug } = await params;
-  const e = await getPublicEventBySlug(slug);
+  let e = await getPublicEventBySlug(slug);
   if (!e) notFound();
+  if (isPaidEvent(e)) {
+    // Seats whose payment hold ran out are offered to the waitlist before we count what's left.
+    const swept = await releaseHolds(e.id).catch(() => ({ expired: 0, promoted: 0 }));
+    if (swept.expired) e = (await getPublicEventBySlug(slug)) ?? e;
+  }
 
   const canRsvp = e.registrationState === "open" || e.registrationState === "waitlist";
+  const paid = isPaidEvent(e);
+  const seatPrice = paid ? formatMoney(e.seatPriceCents!) : undefined;
+  const paymentsOff = paid && !isPaymentsConfigured;
   const cal = googleCalendarUrl({
     title: e.title,
     description: `${e.description}\n\n${config.siteUrl}/events/${e.slug}`,
@@ -91,9 +101,18 @@ export default async function EventPage({ params }: Props) {
             <h2 id="rsvp-title" className="mt-1 text-center text-[2.4rem]">{e.registrationState === "waitlist" ? "Join the Waitlist" : "RSVP"}</h2>
             <GoldRule className="mt-4" width="w-14" />
             <p className="mt-4 text-center text-sm font-semibold tracking-[0.12em] text-sage-deep uppercase">{seatsLine(e)}</p>
+            {paid && (
+              <p className="mt-2 text-center font-[family-name:var(--font-display)] text-[1.35rem] text-navy">{seatPrice} <span className="text-base italic text-navy-soft">per seat</span></p>
+            )}
             <div className="mt-7">
-              {canRsvp ? (
-                <RsvpForm eventId={e.id} eventTitle={e.title} waitlist={e.registrationState === "waitlist"} dateLine={`${formatDate(e.startsAt)} · ${formatTimeRange(e.startsAt, e.endsAt)}`} />
+              {canRsvp && paymentsOff ? (
+                <div className="text-center text-navy-soft">
+                  <p>Online payment for this gathering isn&rsquo;t set up yet, so seats can&rsquo;t be reserved here just yet.</p>
+                  <p className="mt-3">Please check back soon, or send us a note.</p>
+                  <Link href="/contact" className="btn btn-secondary mt-6">Contact us</Link>
+                </div>
+              ) : canRsvp ? (
+                <RsvpForm eventId={e.id} eventTitle={e.title} waitlist={e.registrationState === "waitlist"} seatPrice={seatPrice} dateLine={`${formatDate(e.startsAt)} · ${formatTimeRange(e.startsAt, e.endsAt)}`} />
               ) : (
                 <div className="text-center text-navy-soft">
                   <p>
@@ -110,9 +129,19 @@ export default async function EventPage({ params }: Props) {
             </div>
           </div>
           </div>
-          <p className="mt-5 text-center text-sm text-navy-soft">
-            When a gathering is at a private home, the address is shared only with confirmed guests.
-          </p>
+          <div className="mt-5 space-y-2 text-center text-sm text-navy-soft">
+            {paid && (
+              <p>
+                Seats are paid by card through Stripe; card details never touch this website.{" "}
+                {e.refundOnCancel
+                  ? autoRefundApplies(e)
+                    ? `Cancel by ${formatDate(refundCutoff(e))} at ${formatTime(refundCutoff(e))} for a full refund.`
+                    : "The automatic refund window for this gathering has closed."
+                  : "Cancelling doesn't refund automatically; please contact us."}
+              </p>
+            )}
+            <p>When a gathering is at a private home, the address is shared only with confirmed guests.</p>
+          </div>
         </aside>
       </div>
     </>

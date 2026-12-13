@@ -1,3 +1,5 @@
+import { isPaidEvent } from "@/lib/data/paid";
+import { formatMoney } from "@/lib/money";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { ArrowIcon } from "@/components/brand/Icons";
@@ -91,7 +93,7 @@ function EventRow({ e }: { e: PublicEvent }) {
           </h2>
           <p className="mt-2 text-navy-soft">
             {formatTimeRange(e.startsAt, e.endsAt)} · {e.publicLocation ? `${e.publicLocation} (address sent once you register)` : "Address sent once you register"}
-            {e.price ? ` · ${e.price}` : ""}
+            {isPaidEvent(e) ? ` · ${formatMoney(e.seatPriceCents!)} per seat` : e.price ? ` · ${e.price}` : ""}
           </p>
           {e.description && <p className="mt-3 line-clamp-3 max-w-2xl text-ink/85">{e.description}</p>}
           <div className="mt-5 flex flex-wrap items-center justify-between gap-4 border-t border-champagne/50 pt-4">

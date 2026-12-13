@@ -1,9 +1,13 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { config } from "@/lib/config";
-import { getStore } from "@/lib/data/store";
-import { organizerNotice, rsvpEmail, sendEmail, welcomeEmail, type EmailOutcome } from "@/lib/email";
+import { redirect } from "next/navigation";
+import { config, isPaymentsConfigured } from "@/lib/config";
+import { getStore, hasActiveHold, isPaidEvent } from "@/lib/data/store";
+import { organizerNotice, rsvpEmail, sendEmail, welcomeEmail, type EmailOutcome, type RsvpEmailKind } from "@/lib/email";
+import { autoRefundApplies, formatMoney } from "@/lib/money";
+import { notifyPromoted, refundRegistration, releaseHolds, startCheckout } from "@/lib/payments";
+import { expireCheckoutSession } from "@/lib/stripe";
 import { checkSpam, rateLimited } from "@/lib/security";
 import { contactSchema, flattenErrors, joinSchema, rsvpSchema, type FieldErrors } from "@/lib/validation";
 import { CONTACT_PREFS, INTERESTS, PLAYER_EXPERIENCE } from "@/lib/types";
@@ -110,7 +114,7 @@ export type RsvpData = {
   result: "confirmed" | "waitlisted" | "duplicate";
   firstName: string;
   token: string;
-  duplicateStatus?: "confirmed" | "waitlisted";
+  duplicateStatus?: "confirmed" | "waitlisted" | "pending";
   email: EmailOutcome;
 };
 
@@ -123,10 +127,18 @@ export async function rsvp(prev: FormState<RsvpData>, form: FormData): Promise<F
   const parsed = rsvpSchema.safeParse(values);
   if (!parsed.success) return fail(prev, "Please check the highlighted fields.", { errors: flattenErrors(parsed.error), values });
 
+  // Paid seats: hold the seat, then send the guest to Stripe (outside the try, since redirect() throws).
+  let checkoutUrl: string | null = null;
+  let heldToken: string | null = null;
   try {
     const store = await getStore();
     const event = await store.getEvent(parsed.data.eventId);
     if (!event) return fail(prev, "We couldn't find that event.");
+    const paid = isPaidEvent(event);
+    if (paid && !isPaymentsConfigured) {
+      return fail(prev, "Online payment for this gathering isn't set up yet, so seats can't be reserved here. Please check back soon or send us a note.", { values });
+    }
+    if (paid) await releaseHolds(event.id); // lapsed holds go to the waitlist first
     const { eventId, ...input } = parsed.data;
     const res = await store.register(eventId, input);
 
@@ -139,24 +151,58 @@ export async function rsvp(prev: FormState<RsvpData>, form: FormData): Promise<F
     revalidatePath(`/events/${event.slug}`);
     revalidatePath("/");
     if (res.result === "duplicate") {
+      const st = res.registration.status;
       return {
         status: "success", version: prev.version + 1,
         data: {
           result: "duplicate", firstName: res.registration.firstName, token: "",
-          duplicateStatus: res.registration.status === "waitlisted" ? "waitlisted" : "confirmed", email: "not-configured",
+          duplicateStatus: st === "waitlisted" ? "waitlisted" : st === "pending_payment" ? "pending" : "confirmed", email: "not-configured",
         },
       };
     }
-    const mail = rsvpEmail(res.result, event, res.registration);
-    const outcome = await sendEmail({ to: res.registration.email, ...mail });
-    return {
-      status: "success", version: prev.version + 1,
-      data: { result: res.result, firstName: res.registration.firstName, token: res.registration.token, email: outcome },
-    };
+    if (res.result === "payment") {
+      heldToken = res.registration.token;
+      const start = await startCheckout(res.registration, event).catch((err) => {
+        console.error("Could not start checkout", err);
+        return { error: "checkout" } as const;
+      });
+      if ("url" in start) checkoutUrl = start.url;
+    } else {
+      const mail = rsvpEmail(res.result, event, res.registration);
+      const outcome = await sendEmail({ to: res.registration.email, ...mail });
+      return {
+        status: "success", version: prev.version + 1,
+        data: { result: res.result, firstName: res.registration.firstName, token: res.registration.token, email: outcome },
+      };
+    }
   } catch (err) {
     console.error("rsvp failed", err);
     return fail(prev, "Something went wrong on our side and your RSVP was not saved. Please try again in a moment.", { values });
   }
+  // The seat is held either way; if Stripe couldn't be reached, the reservation page offers "Pay" again.
+  redirect(checkoutUrl ?? `/rsvp/${heldToken}?checkout=error`);
+}
+
+/** "Pay & confirm" on a reservation page: back to Stripe for a held seat. */
+export async function payForReservation(form: FormData) {
+  const token = str(form, "token");
+  if (!/^[a-f0-9]{48}$/.test(token)) redirect("/events");
+  if (await rateLimited("pay", 12, 10 * 60_000)) redirect(`/rsvp/${token}?checkout=error`);
+  let target = `/rsvp/${token}?checkout=error`;
+  try {
+    const store = await getStore();
+    const reg = await store.getRegistrationByToken(token);
+    const e = reg && (await store.getEvent(reg.eventId));
+    if (reg && e) {
+      const start = await startCheckout(reg, e);
+      if ("url" in start) target = start.url;
+      else if ("paid" in start) target = `/rsvp/${token}`;
+      else if (!hasActiveHold(reg)) target = `/rsvp/${token}`;
+    }
+  } catch (err) {
+    console.error("payForReservation failed", err);
+  }
+  redirect(target);
 }
 
 /** Resend the reservation link to an address that already has an RSVP. */
@@ -167,9 +213,10 @@ export async function resendRsvpLink(prev: FormState, form: FormData): Promise<F
   const store = await getStore();
   const event = await store.getEvent(eventId);
   if (event && email) {
-    const reg = (await store.listRegistrations(eventId)).find((r) => r.email === email && r.status !== "cancelled");
+    const reg = (await store.listRegistrations(eventId)).find((r) => r.email === email && (r.status === "confirmed" || r.status === "waitlisted" || hasActiveHold(r)));
     if (reg) {
-      const outcome = await sendEmail({ to: reg.email, ...rsvpEmail(reg.status === "waitlisted" ? "waitlisted" : "confirmed", event, reg) });
+      const kind: RsvpEmailKind = reg.status === "waitlisted" ? "waitlisted" : reg.status === "pending_payment" ? "offered" : "confirmed";
+      const outcome = await sendEmail({ to: reg.email, ...rsvpEmail(kind, event, reg) });
       if (outcome !== "sent") return fail(prev, "We couldn't send email right now. Please use the contact page and we'll help.");
     }
   }
@@ -187,15 +234,50 @@ export async function cancelRsvp(token: string): Promise<{ ok: boolean; message:
         ? { ok: false, message: "We couldn't find that reservation." }
         : { ok: true, message: "This reservation was already cancelled." };
     }
-    const event = await store.getEvent(res.registration.eventId);
+    const reg = res.registration;
+    // A seat they were still paying for: close the Stripe page so it can't be paid now.
+    if (res.previousStatus === "pending_payment" && reg.stripeSessionId && isPaymentsConfigured) await expireCheckoutSession(reg.stripeSessionId);
+
+    const event = await store.getEvent(reg.eventId);
     let outcome: EmailOutcome = "not-configured";
+    let message = res.previousStatus === "pending_payment" ? "The seat has been released. You have not been charged." : "Your reservation has been cancelled.";
     if (event) {
-      outcome = await sendEmail({ to: res.registration.email, ...rsvpEmail("cancelled", event, res.registration) });
-      for (const p of res.promoted) await sendEmail({ to: p.email, ...rsvpEmail("promoted", event, p) });
+      let refundedCents: number | undefined;
+      let refundPending = false;
+      if (reg.paymentStatus === "paid") {
+        const amount = formatMoney(reg.amountCents ?? 0);
+        if (autoRefundApplies(event)) {
+          const refund = await refundRegistration(reg);
+          if (refund.ok) {
+            refundedCents = refund.cents;
+            message = `Your reservation has been cancelled and your ${amount} refund is on its way. Refunds usually take 5 to 10 business days to appear.`;
+          } else {
+            refundPending = true;
+            message = `Your reservation has been cancelled. We couldn't start your ${amount} refund automatically, so the organizer has been told and will be in touch.`;
+          }
+        } else {
+          refundPending = true;
+          message = `Your reservation has been cancelled. Your ${amount} payment wasn't refunded automatically; the organizer has been told and will be in touch.`;
+        }
+        if (config.email.organizerInbox) {
+          await sendEmail({
+            to: config.email.organizerInbox,
+            ...organizerNotice(`Paid guest cancelled: ${event.title}`, [
+              ["Guest", `${reg.firstName} ${reg.lastName} <${reg.email}>`],
+              ["Paid", amount],
+              ["Refund", refundedCents !== undefined ? "Issued automatically." : "Not issued. Refund from the guest list if you'd like to."],
+            ]),
+          });
+        }
+      }
+      if (res.previousStatus !== "pending_payment") {
+        outcome = await sendEmail({ to: reg.email, ...rsvpEmail("cancelled", event, reg, { refundedCents, refundPending }) });
+      }
+      await notifyPromoted(event, res.promoted);
       revalidatePath(`/events/${event.slug}`);
     }
     revalidatePath(`/rsvp/${token}`);
-    return { ok: true, message: "Your reservation has been cancelled.", email: outcome };
+    return { ok: true, message, email: outcome };
   } catch (err) {
     console.error("cancelRsvp failed", err);
     return { ok: false, message: "Something went wrong and your reservation was not cancelled. Please try again." };
