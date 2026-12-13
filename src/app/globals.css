@@ -1,0 +1,310 @@
+@import "tailwindcss";
+
+/* ==========================================================================
+   Mahjletov design tokens
+   Every color, font and rhythm value used on the site lives here.
+   Colors are sampled from the Mahjletov branding board.
+   ========================================================================== */
+@theme {
+  /* Brand palette */
+  --color-ink: #052643;          /* Dark ink navy: body copy, deepest accents */
+  --color-navy: #214A73;         /* Deep navy: headings, primary buttons */
+  --color-navy-soft: #3B5F84;    /* Secondary text (AA on white) */
+  --color-mountain: #628EB3;     /* Mountain blue: illustration, large accents */
+  --color-powder: #A6BCD2;       /* Powder blue: washes, soft backgrounds */
+  --color-mist: #EAF1F8;         /* Powder blue at low strength for panels and bands */
+  --color-sage: #849881;         /* Sage: botanicals */
+  --color-sage-deep: #5C6E59;    /* Sage for small text (AA on white) */
+  --color-champagne: #D5B37B;    /* Champagne gold: fine lines, borders */
+  --color-antique: #A67E43;      /* Antique gold: emphasis lines, hover */
+  --color-ivory: #FFFFFF;        /* Page: clean white, so the blues lead */
+  --color-cream: #F5F8FC;        /* Barely-blue white: inset panels */
+  --color-paper: #FFFFFF;        /* Cards and stationery */
+  --color-danger: #9B3B3B;       /* Form errors only (muted, AA on white) */
+
+  /* Type families (wired to next/font variables in layout.tsx) */
+  --font-display: var(--font-cormorant), "Cormorant Garamond", Georgia, serif;
+  --font-script: var(--font-script-face), "Great Vibes", cursive;
+  --font-sans: var(--font-montserrat), "Montserrat", system-ui, sans-serif;
+
+  /* Motion */
+  --ease-gentle: cubic-bezier(0.22, 0.61, 0.36, 1);
+
+  --breakpoint-xs: 26rem;
+}
+
+/* ---------- Base ---------- */
+@layer base {
+  html {
+    -webkit-text-size-adjust: 100%;
+    scroll-padding-top: 6rem;
+  }
+  body {
+    background-color: var(--color-ivory);
+    color: var(--color-ink);
+    font-family: var(--font-sans);
+    font-size: 1rem;
+    line-height: 1.7;
+    text-rendering: optimizeLegibility;
+    -webkit-font-smoothing: antialiased;
+  }
+  h1, h2, h3, h4 {
+    font-family: var(--font-display);
+    color: var(--color-navy);
+    font-weight: 600;
+    line-height: 1.08;
+    letter-spacing: 0.005em;
+    text-wrap: balance;
+  }
+  p { text-wrap: pretty; }
+  ::selection { background: var(--color-powder); color: var(--color-ink); }
+  :focus-visible {
+    outline: 2px solid var(--color-navy);
+    outline-offset: 3px;
+    border-radius: 2px;
+  }
+  a { text-underline-offset: 0.2em; }
+}
+
+/* ---------- Brand utilities ---------- */
+@layer components {
+  /* Wide-tracked capitals ("TRAVERSE MOUNTAIN MAHJONG CLUB") */
+  .eyebrow {
+    font-family: var(--font-sans);
+    font-size: 0.75rem;
+    font-weight: 500;
+    letter-spacing: 0.28em;
+    text-transform: uppercase;
+    color: var(--color-navy);
+    line-height: 1.6;
+  }
+  .eyebrow-lg {
+    font-family: var(--font-sans);
+    font-size: clamp(0.8rem, 0.7rem + 0.4vw, 1rem);
+    font-weight: 500;
+    letter-spacing: 0.3em;
+    text-transform: uppercase;
+    color: var(--color-navy);
+  }
+  .script {
+    font-family: var(--font-script);
+    font-weight: 400;
+    letter-spacing: 0;
+    line-height: 1;
+  }
+  .display-italic {
+    font-family: var(--font-display);
+    font-style: italic;
+    font-weight: 500;
+  }
+  .lede {
+    font-size: clamp(1.05rem, 1rem + 0.25vw, 1.2rem);
+    line-height: 1.75;
+    color: var(--color-navy-soft);
+  }
+
+  /* Buttons: crisp stationery rectangles, not pills */
+  .btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.6rem;
+    min-height: 3rem;
+    padding: 0.85rem 1.75rem;
+    font-family: var(--font-sans);
+    font-size: 0.78rem;
+    font-weight: 600;
+    letter-spacing: 0.2em;
+    text-transform: uppercase;
+    text-decoration: none;
+    border-radius: 2px;
+    transition: background-color 0.3s var(--ease-gentle), color 0.3s var(--ease-gentle),
+      border-color 0.3s var(--ease-gentle), box-shadow 0.3s var(--ease-gentle), transform 0.3s var(--ease-gentle);
+    cursor: pointer;
+    white-space: nowrap;
+  }
+  .btn:disabled { opacity: 0.55; cursor: not-allowed; }
+  .btn-primary {
+    background: var(--color-navy);
+    color: var(--color-cream);
+    border: 1px solid var(--color-navy);
+    box-shadow: inset 0 0 0 3px var(--color-navy), inset 0 0 0 4px rgb(213 179 123 / 0.7);
+  }
+  .btn-primary:hover:not(:disabled) { background: var(--color-ink); border-color: var(--color-ink); box-shadow: inset 0 0 0 3px var(--color-ink), inset 0 0 0 4px var(--color-champagne); }
+  .btn-secondary {
+    background: transparent;
+    color: var(--color-navy);
+    border: 1px solid var(--color-navy);
+  }
+  .btn-secondary:hover:not(:disabled) { background: var(--color-navy); color: var(--color-cream); }
+  .btn-quiet {
+    background: transparent;
+    color: var(--color-navy);
+    border: 1px solid transparent;
+    padding-inline: 0.25rem;
+    min-height: 2.75rem;
+    border-bottom-color: var(--color-champagne);
+    border-radius: 0;
+  }
+  .btn-quiet:hover { border-bottom-color: var(--color-navy); }
+
+  /* Stationery: the double-rule frame from the invitation and place cards */
+  .frame-double {
+    position: relative;
+    background: var(--color-paper);
+    border: 1px solid var(--color-champagne);
+    outline: 1px solid rgb(213 179 123 / 0.55);
+    outline-offset: -9px;
+    box-shadow: 0 1px 0 rgb(5 38 67 / 0.04), 0 18px 40px -28px rgb(5 38 67 / 0.35);
+  }
+  .frame-navy {
+    position: relative;
+    background: var(--color-paper);
+    border: 1px solid var(--color-navy);
+    outline: 1px solid rgb(33 74 115 / 0.45);
+    outline-offset: -7px;
+  }
+  .frame-single {
+    background: var(--color-paper);
+    border: 1px solid rgb(213 179 123 / 0.8);
+  }
+
+  /* Washes: soft powder-blue brushwork behind panels (from the tagline cards) */
+  .wash {
+    position: relative;
+    isolation: isolate;
+  }
+  .wash::before {
+    content: "";
+    position: absolute;
+    inset: -6% -4%;
+    z-index: -1;
+    background:
+      radial-gradient(60% 55% at 30% 40%, rgb(166 188 210 / 0.55), transparent 70%),
+      radial-gradient(55% 60% at 72% 62%, rgb(166 188 210 / 0.45), transparent 72%),
+      radial-gradient(40% 40% at 55% 30%, rgb(98 142 179 / 0.18), transparent 70%);
+    filter: blur(6px);
+    border-radius: 40% 55% 45% 60% / 55% 40% 60% 45%;
+  }
+
+  /* Form controls */
+  .field-label {
+    display: block;
+    font-size: 0.72rem;
+    font-weight: 600;
+    letter-spacing: 0.18em;
+    text-transform: uppercase;
+    color: var(--color-navy);
+    margin-bottom: 0.45rem;
+  }
+  .field-input {
+    width: 100%;
+    min-height: 3rem;
+    padding: 0.7rem 0.9rem;
+    font-size: 1rem; /* 16px prevents iOS zoom */
+    color: var(--color-ink);
+    background: var(--color-paper);
+    border: 1px solid rgb(33 74 115 / 0.35);
+    border-radius: 2px;
+    transition: border-color 0.2s, box-shadow 0.2s;
+  }
+  .field-input::placeholder { color: rgb(59 95 132 / 0.6); }
+  .field-input:hover { border-color: rgb(33 74 115 / 0.6); }
+  .field-input:focus { outline: none; border-color: var(--color-navy); box-shadow: 0 0 0 3px rgb(98 142 179 / 0.3); }
+  .field-input[aria-invalid="true"] { border-color: var(--color-danger); }
+  .field-error { color: var(--color-danger); font-size: 0.85rem; margin-top: 0.35rem; }
+  .field-hint { color: var(--color-navy-soft); font-size: 0.85rem; margin-top: 0.35rem; }
+
+  .choice {
+    display: flex;
+    align-items: flex-start;
+    gap: 0.75rem;
+    min-height: 3rem;
+    padding: 0.7rem 0.9rem;
+    border: 1px solid rgb(33 74 115 / 0.25);
+    background: var(--color-paper);
+    border-radius: 2px;
+    cursor: pointer;
+    transition: border-color 0.2s, background-color 0.2s;
+    line-height: 1.4;
+  }
+  .choice:hover { border-color: rgb(33 74 115 / 0.55); }
+  .choice:has(input:checked) { border-color: var(--color-navy); background: var(--color-mist); }
+  .choice:has(input:focus-visible) { outline: 2px solid var(--color-navy); outline-offset: 2px; }
+  .choice input { accent-color: var(--color-navy); width: 1.1rem; height: 1.1rem; margin-top: 0.1rem; flex: none; }
+  @media (max-width: 30rem) {
+    .choice { gap: 0.55rem; padding: 0.65rem 0.7rem; font-size: 0.92rem; }
+  }
+
+  /* Long-form copy */
+  .prose-club p + p { margin-top: 1.1em; }
+  .prose-club h3 { font-size: 1.7rem; margin: 1.8em 0 0.5em; }
+  .prose-club ul { list-style: none; padding: 0; margin: 1em 0; }
+  .prose-club li { position: relative; padding-left: 1.4rem; margin: 0.45em 0; }
+  .prose-club li::before {
+    content: ""; position: absolute; left: 0.2rem; top: 0.72em; width: 0.45rem; height: 0.45rem;
+    border: 1px solid var(--color-antique); transform: rotate(45deg);
+  }
+  .prose-club a { color: var(--color-navy); text-decoration: underline; text-decoration-color: var(--color-champagne); }
+  .prose-club a:hover { text-decoration-color: var(--color-navy); }
+}
+
+/* ---------- Motion ---------- */
+@keyframes mountain-reveal {
+  from { clip-path: inset(100% 0 0 0); opacity: 0; transform: translateY(14px); }
+  to { clip-path: inset(0 0 0 0); opacity: 1; transform: translateY(0); }
+}
+@keyframes rise-in {
+  from { opacity: 0; transform: translateY(12px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+@keyframes draw-line {
+  from { transform: scaleX(0); }
+  to { transform: scaleX(1); }
+}
+@keyframes ink-in {
+  from { clip-path: inset(-30% 100% -30% -10%); }
+  to { clip-path: inset(-30% -20% -30% -10%); }
+}
+.anim-mountains { animation: mountain-reveal 1.8s var(--ease-gentle) both; }
+.anim-rise { animation: rise-in 1s var(--ease-gentle) both; }
+.anim-ink { animation: ink-in 1.6s var(--ease-gentle) both; }
+/* Soft side edges for wide watercolor art */
+.fade-x { -webkit-mask-image: linear-gradient(to right, transparent, #000 14%, #000 86%, transparent); mask-image: linear-gradient(to right, transparent, #000 14%, #000 86%, transparent); }
+.nums { font-variant-numeric: lining-nums; }
+.delay-1 { animation-delay: 0.25s; }
+.delay-2 { animation-delay: 0.5s; }
+.delay-3 { animation-delay: 0.75s; }
+.delay-4 { animation-delay: 1s; }
+.delay-5 { animation-delay: 1.25s; }
+
+/* Gold rules draw into place when scrolled into view (see <Reveal>). */
+.draw-line { transform-origin: center; transform: scaleX(0); transition: transform 1.2s var(--ease-gentle); }
+.is-visible .draw-line, .draw-line.is-visible { transform: scaleX(1); }
+.reveal { opacity: 0; transform: translateY(16px); transition: opacity 0.9s var(--ease-gentle), transform 0.9s var(--ease-gentle); }
+.reveal.is-visible { opacity: 1; transform: none; }
+html:not(.js) .reveal { opacity: 1; transform: none; }
+html:not(.js) .draw-line { transform: none; }
+
+/* Tiles gently lift on hover */
+.tile-lift { transition: transform 0.5s var(--ease-gentle), filter 0.5s var(--ease-gentle); transform-box: fill-box; }
+.tile-lift:hover, .group:hover .tile-lift-group, .group:focus-visible .tile-lift-group { transform: translateY(-8px); filter: drop-shadow(0 12px 10px rgb(5 38 67 / 0.16)); }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.001ms !important;
+    animation-delay: 0ms !important;
+    transition-duration: 0.001ms !important;
+    scroll-behavior: auto !important;
+  }
+  .reveal { opacity: 1; transform: none; }
+  .draw-line { transform: none; }
+}
+
+/* ---------- Print (invitations, scorecards) ---------- */
+@media print {
+  body::before { display: none; }
+  .no-print { display: none !important; }
+  body { background: #fff; }
+  @page { margin: 0.5in; }
+}
